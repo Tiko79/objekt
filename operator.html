@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Օպերատորի մուտքագրման էջ</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f3f4f6; color: #111827; }
+    .card { max-width: 520px; margin: 0 auto; background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+    h1 { font-size: 20px; margin: 0 0 14px; }
+    .field { margin-bottom: 12px; }
+    label { display: block; font-size: 13px; color: #374151; margin-bottom: 5px; font-weight: bold; }
+    input, select, textarea, button {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 15px;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    button { background: #2563eb; color: #fff; border: none; font-weight: bold; cursor: pointer; margin-top: 6px; }
+    .msg { margin-top: 12px; font-size: 14px; font-weight: bold; }
+    .hint { font-size: 12px; color: #6b7280; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Նոր օբյեկտի գրանցում (Օպերատոր)</h1>
+
+    <form id="opForm">
+      <div class="field">
+        <label for="pin">Օպերատորի PIN կոդը</label>
+        <input id="pin" type="password" required placeholder="Օրինակ՝ 1234" />
+      </div>
+
+      <div class="field">
+        <label for="title">Օբյեկտի անվանումը / տեսակը</label>
+        <input id="title" type="text" required placeholder="Օրինակ՝ Տուն №5 կամ Կետ №2" />
+      </div>
+
+      <div class="field">
+        <label for="coords">Կոորդինատներ (X, Y / Lat, Lng)</label>
+        <input id="coords" type="text" required placeholder="Օրինակ՝ 40.1545, 44.0382" />
+        <div class="hint">Կարող ես պատճենել ուղղակի Google Maps-ից՝ 40.1545, 44.0382 տեսքով։</div>
+      </div>
+
+      <div class="field">
+        <label for="description">Օբյեկտի բնութագիրը</label>
+        <textarea id="description" placeholder="Գրիր մանրամասները, վիճակը, մուտքը կամ հավելյալ նշումները..."></textarea>
+      </div>
+
+      <div class="field">
+        <label for="status">Կարգավիճակ</label>
+        <select id="status">
+          <option value="Active">Ակտիվ (հասանելի որոնման մեջ)</option>
+          <option value="Inactive">Ոչ ակտիվ (թաքցված)</option>
+        </select>
+      </div>
+
+      <button type="submit" id="submitBtn">Գրանցել օբյեկտը</button>
+    </form>
+
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <script>
+    // Տեղադրիր նույն Google Apps Script Web App հղումը այստեղ
+    const API_URL = "https://script.google.com/macros/s/AKfycbwwouBGPcc92UsqK_1hhWKSXk5ecahLCacSQ6l6CnAICzyLdC70yAtyTjCW1rmQ--fx8g/exec";
+
+    function parseCoords(raw) {
+      const cleaned = String(raw || "").trim();
+      const parts = cleaned.split(/[\s,;]+/).filter(Boolean);
+      if (parts.length < 2) return null;
+      const lat = parseFloat(parts[0]);
+      const lng = parseFloat(parts[1]);
+      if (isNaN(lat) || isNaN(lng)) return null;
+      return { lat, lng };
+    }
+
+    document.getElementById("opForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById("msg");
+      const btn = document.getElementById("submitBtn");
+
+      if (!API_URL) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "Նախ կոդում տեղադրիր քո Google Apps Script Web App հղումը (API_URL)։";
+        return;
+      }
+
+      const parsed = parseCoords(document.getElementById("coords").value);
+      if (!parsed) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "Կոորդինատների ձևաչափը սխալ է։ Գրիր օրինակ՝ 40.1545, 44.0382";
+        return;
+      }
+
+      const payload = {
+        pin: document.getElementById("pin").value.trim(),
+        title: document.getElementById("title").value.trim(),
+        lat: parsed.lat,
+        lng: parsed.lng,
+        description: document.getElementById("description").value.trim(),
+        status: document.getElementById("status").value
+      };
+
+      btn.disabled = true;
+      msgEl.style.color = "#374151";
+      msgEl.textContent = "Ուղարկվում է...";
+
+      try {
+        // Apps Script-ի հետ CORS-ի խնդիր չունենալու համար ուղարկում ենք text/plain
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (result.ok) {
+          msgEl.style.color = "#16a34a";
+          msgEl.textContent = `Հաջողությամբ գրանցվեց (${result.id})։`;
+          document.getElementById("title").value = "";
+          document.getElementById("coords").value = "";
+          document.getElementById("description").value = "";
+        } else {
+          msgEl.style.color = "#dc2626";
+          msgEl.textContent = "Սխալ՝ " + (result.error || "Չհաջողվեց գրանցել");
+        }
+      } catch (err) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "Կապի սխալ՝ ստուգիր Web App հղումը և հասանելիությունը (Anyone)։";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
